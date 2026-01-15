@@ -40,12 +40,16 @@ ultimo_spawn = 0
 ultimo_spawn = 0
 inicio_jogo = 0
 pontos = 0
+nivel_tiro = 0
+custo_upgrades = [600, 1600, 5000]
 
 # --- LÓGICA DE ANIMAÇÃO ENCADEADA ---
 
 def ir_para_menu():
     global estado
     estado = "MENU"
+    sounds.music.play()
+
     sounds.music.play()
 
 def reiniciar_jogo():
@@ -55,7 +59,7 @@ def reiniciar_jogo():
     balas = []
     HEROI.pos = (WIDTH / 2, HEIGHT / 2)
     inicio_jogo = time.time()
-    sounds.jingles_sax07.play()
+    estado = "JOGO"
 
 def iniciar_intro():
     if estado == "INTRO":
@@ -111,7 +115,24 @@ def on_key_down(key):
             bala.pos = HEROI.pos
             bala.angle = HEROI.angle
             balas.append(bala)
+            balas.append(bala)
             sounds.laser.play()
+
+    elif estado == "GAME_OVER":
+        # Se pressionar U e tiver pontos para o próximo nível
+        if key == keys.U:
+            global nivel_tiro, custo_upgrades
+            if nivel_tiro < 3:
+                custo = custo_upgrades[nivel_tiro]
+                if pontos >= custo:
+                    # Compra realizada
+                    pontos = 0 # Zera os pontos conforme regra
+                    nivel_tiro += 1
+                    reiniciar_jogo()
+        
+        # Se pressionar ENTER ou ESPAÇO, reinicia sem comprar
+        elif key in (keys.RETURN, keys.SPACE):
+            reiniciar_jogo()
 
 def draw():
     screen.clear()
@@ -147,7 +168,33 @@ def draw():
         # Pontuação
         screen.draw.text(f"PONTOS: {pontos}", (10, 10), fontsize=30, color="white", shadow=(1,1), scolor="black")
         
+        
         # sounds.music.stop() 
+
+    elif estado == "GAME_OVER":
+        screen.clear()
+        screen.draw.text("GAME OVER", center=(WIDTH/2, 150), fontsize=60, color="red")
+        screen.draw.text(f"PONTOS FINAIS: {pontos}", center=(WIDTH/2, 220), fontsize=40, color="white")
+        
+        # Verifica se pode comprar upgrade
+        pode_comprar = False
+        msg_upgrade = "Nivel Maximo de Tiro Alcancado"
+        
+        if nivel_tiro < 3:
+            custo = custo_upgrades[nivel_tiro]
+            msg_upgrade = f"Proximo Nivel de Tiro: {nivel_tiro + 1} (Custo: {custo})"
+            if pontos >= custo:
+                pode_comprar = True
+                
+        screen.draw.text(msg_upgrade, center=(WIDTH/2, 300), fontsize=30, color="yellow")
+        
+        if pode_comprar:
+            screen.draw.text("[U] COMPRAR MELHORIA E REINICIAR", center=(WIDTH/2, 400), fontsize=30, color="green", blink=True)
+        else:
+             if nivel_tiro < 3:
+                screen.draw.text("Pontos insuficientes para melhoria", center=(WIDTH/2, 400), fontsize=25, color="gray")
+
+        screen.draw.text("[ENTER] ou [ESPACO] REINICIAR SEM MELHORIA", center=(WIDTH/2, 500), fontsize=25, color="white") 
 
 def update():
     global estado, direcao, ultimo_spawn, inicio_jogo, pontos
@@ -157,9 +204,9 @@ def update():
             inicio_jogo = time.time()
             
         # --- LÓGICA DE INIMIGOS ---
-        # Dificuldade (A cada 90s zumbis chegam mais rapido/frequente)
+        # Dificuldade (A cada 20s zumbis chegam mais rapido/frequente)
         tempo_decorrido = time.time() - inicio_jogo
-        nivel_dificuldade = int(tempo_decorrido // 90)
+        nivel_dificuldade = int(tempo_decorrido // 20)
         
         # Spawn
         tempo_spawn = max(0.5, 1.5 - (nivel_dificuldade * 0.2))
@@ -182,7 +229,7 @@ def update():
             ultimo_spawn = time.time()
             
         # Mover Inimigos
-        velocidade_zumbi = 1 + (nivel_dificuldade * 0.2)
+        velocidade_zumbi = 0.5 + (nivel_dificuldade * 0.2)
         for z in inimigos:
             z.velocidade = velocidade_zumbi
             z.angle = z.angle_to(HEROI.pos)
@@ -203,7 +250,9 @@ def update():
             z.scale = 0.25
 
             if HEROI.colliderect(z):
-                reiniciar_jogo()
+                # Fim de jogo, vai para tela de upgrade/gameover
+                sounds.jingles_sax07.play()
+                estado = "GAME_OVER"
                 return
 
         # Movimentação Heroi
@@ -259,7 +308,7 @@ def update():
         if HEROI.y > HEIGHT - margem: HEROI.y = HEIGHT - margem
 
         # Balas
-        velocidade_bala = 3
+        velocidade_bala = 1.5 + (nivel_tiro * 2) # Base 1.5, +2 por nivel
         for bala in balas[:]:
             rad = math.radians(bala.angle)
             bala.x += math.cos(rad) * velocidade_bala
