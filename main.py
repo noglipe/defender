@@ -35,8 +35,7 @@ ICON_GUN.pos = (WIDTH - 130, 30)
 ICON_ENEMY = Actor('icon_enemy')
 ICON_ENEMY.pos = (WIDTH / 2 - 20, 30)
 
-#HEROI
-#HEROI
+
 #HEROI
 HEROI = Actor('soldier1.png', (100, HEIGHT / 2))
 HEROI.angle = 0
@@ -45,12 +44,16 @@ direcao = "direita"
 direcao = "direita"
 balas = []
 inimigos = []
+blocos = []
 ultimo_spawn = 0
-ultimo_spawn = 0
+ultimo_spawn_bloco = 0
 inicio_jogo = 0
 pontos = 0
 nivel_tiro = 0
+pontos = 0
+nivel_tiro = 0
 custo_upgrades = [600, 1600, 5000]
+inimigos_criados_total = 0
 
 # --- LÓGICA DE ANIMAÇÃO ENCADEADA ---
 
@@ -62,10 +65,12 @@ def ir_para_menu():
     sounds.music.play()
 
 def reiniciar_jogo():
-    global pontos, inimigos, balas, inicio_jogo
+    global pontos, inimigos, balas, inicio_jogo, estado, inimigos_criados_total
     pontos = 0
     inimigos = []
     balas = []
+    blocos = []
+    inimigos_criados_total = 0
     HEROI.pos = (100, HEIGHT / 2)
     inicio_jogo = time.time()
     estado = "JOGO"
@@ -172,6 +177,8 @@ def draw():
             bala.draw()
         for inimigo in inimigos:
             inimigo.draw()
+        for bloco in blocos:
+            bloco.draw()
         
         # Pontuação
         ICON_COIN.draw()
@@ -214,7 +221,7 @@ def draw():
         screen.draw.text("[ENTER] ou [ESPACO] REINICIAR SEM MELHORIA", center=(WIDTH/2, 500), fontsize=25, color="white") 
 
 def update():
-    global estado, direcao, ultimo_spawn, inicio_jogo, pontos
+    global estado, direcao, ultimo_spawn, inicio_jogo, pontos, ultimo_spawn_bloco, inimigos_criados_total
     
     if estado == "JOGO":
         if inicio_jogo == 0:
@@ -229,15 +236,56 @@ def update():
         tempo_spawn = max(0.5, 1.5 - (nivel_dificuldade * 0.2))
         
         if time.time() - ultimo_spawn > tempo_spawn:
-            # borda = random.randint(0, 3) # AGORA APENAS DIREITA
-            z = Actor('zombie.png')
+            # Lógica de Spawn Inimigo (Normal ou Robô)
+            threshold_robo = max(2, 10 - int(len(blocos) / 4)) # Min 2, Max 10. Mais caixas = Mais robos.
+            inimigos_criados_total += 1
+            
+            tipo = "zombie"
+            if inimigos_criados_total % threshold_robo == 0:
+                tipo = "robot"
+            
+            if tipo == "robot":
+                z = Actor('robot.png')
+                z.hp = 4
+                z.tipo = "robot"
+            else:
+                z = Actor('zombie.png')
+                z.hp = 1
+                z.tipo = "zombie"
+            
             z.scale = 0.25
             
-            # Spawn sempre na direita (WIDTH + 40), altura aleatoria
-            z.pos = (WIDTH + 40, random.randint(0 + 40, HEIGHT - 40))
+            # Spawn sempre na direita (WIDTH + 40), altura aleatoria (respeitando menu top)
+            z.pos = (WIDTH + 40, random.randint(60 + 40, HEIGHT - 40))
                 
             inimigos.append(z)
             ultimo_spawn = time.time()
+            
+        # --- LÓGICA DE BLOCOS (PONTOS >= 200) ---
+        if pontos >= 200:
+            # Spawna novos blocos se < 20 e passou tempo
+            # Intervalo aleatório entre spawns de caixas
+            if len(blocos) < 20 and time.time() - ultimo_spawn_bloco > random.randint(3, 8):
+                qtd = random.randint(1, 2)
+                for _ in range(qtd):
+                    if len(blocos) >= 20: break
+                    
+                    b = Actor('box.png')
+                    b.scale = 0.5
+                    b.hp = 10 # HP da caixa
+                    
+                    # Posicao aleatoria, respeitando margem esquerda (120) e top (60)
+                    while True:
+                        bx = random.randint(120, WIDTH - 50)
+                        by = random.randint(80, HEIGHT - 50)
+                        b.pos = (bx, by)
+                        
+                        # Evita spawnar muito perto do heroi
+                        if b.distance_to(HEROI) > 100:
+                            break
+                            
+                    blocos.append(b)
+                ultimo_spawn_bloco = time.time()
             
         # Mover Inimigos
         velocidade_zumbi = 0.5 + (nivel_dificuldade * 0.5)
@@ -250,14 +298,33 @@ def update():
             dist = math.sqrt(dx_z**2 + dy_z**2)
             
             if dist > 0:
+                # Movimento Eixo X
+                old_x = z.x
                 z.x += (dx_z / dist) * velocidade_zumbi
+                # Colisão Inimigo -> Bloco (Eixo X)
+                for b in blocos:
+                    if z.colliderect(b):
+                        z.x = old_x # Cancela movimento X se bater
+                        
+                # Movimento Eixo Y
+                old_y = z.y
                 z.y += (dy_z / dist) * velocidade_zumbi
+                # Colisão Inimigo -> Bloco (Eixo Y)
+                for b in blocos:
+                    if z.colliderect(b):
+                        z.y = old_y # Cancela movimento Y se bater
             
-            # Animação Zumbi
-            if int(time.time() * 5) % 2 == 0:
-                z.image = 'zombie.png'
+            # Animação Zumbi / Robô
+            if z.tipo == 'robot':
+                if int(time.time() * 5) % 2 == 0:
+                    z.image = 'robot.png'
+                else:
+                    z.image = 'robot_stand.png'
             else:
-                z.image = 'zombie_stand.png'
+                if int(time.time() * 5) % 2 == 0:
+                    z.image = 'zombie.png'
+                else:
+                    z.image = 'zombie_stand.png'
             z.scale = 0.25
 
             if HEROI.colliderect(z):
@@ -288,8 +355,19 @@ def update():
             direcao = "baixo"
         
         if dx != 0 or dy != 0:
+            # Tenta mover X
+            old_x = HEROI.x
             HEROI.x += dx * velocidade
+            for b in blocos:
+                if HEROI.colliderect(b):
+                    HEROI.x = old_x
+            
+            # Tenta mover Y
+            old_y = HEROI.y
             HEROI.y += dy * velocidade
+            for b in blocos:
+                if HEROI.colliderect(b):
+                    HEROI.y = old_y
             
             if direcao == "direita":
                 HEROI.angle = 0
@@ -329,14 +407,42 @@ def update():
                 balas.remove(bala)
                 continue
             
+            # Define Dano da Bala
+            dano = 1
+            if nivel_tiro == 1: dano = 1.5
+            elif nivel_tiro == 2: dano = 2
+            elif nivel_tiro >= 3: dano = 3
+
             # Colisão Bala -> Inimigo
             for z in inimigos:
                 if bala.colliderect(z):
-                    if z in inimigos: inimigos.remove(z)
                     if bala in balas: balas.remove(bala)
-                    # Pontos base 10 + velocidade * 10 (ex: vel 0.5 -> 5 pts, total 15)
-                    pontos += 10 + int(z.velocidade * 10)
-                    sounds.explosion.play()
+                    
+                    z.hp -= dano
+                    if z.hp <= 0:
+                        if z in inimigos: inimigos.remove(z)
+                        # Pontos: Robo da mais pontos? Vamos por padrao
+                        if z.tipo == "robot":
+                            pontos += 50
+                        else:
+                            pontos += 10 + int(z.velocidade * 10)
+                        sounds.explosion.play()
+                    else:
+                        sounds.block_hit.play() # Som de hit metálico se não morrer? Ou nada? O usuario nao pediu, mas vamos deixar sem som hit inimigo por enquanto ou usar block_hit pra robot? Deixar padrao.
+                        
+                    break
+            
+            # Colisão Bala -> Bloco
+            for b in blocos:
+                if bala.colliderect(b):
+                    if bala in balas: balas.remove(bala)
+                    
+                    b.hp -= dano
+                    if b.hp <= 0:
+                        if b in blocos: blocos.remove(b)
+                        sounds.explosion.play()
+                    else:
+                        sounds.block_hit.play()
                     break
 
 
