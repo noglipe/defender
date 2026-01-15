@@ -48,6 +48,15 @@ def ir_para_menu():
     estado = "MENU"
     sounds.music.play()
 
+def reiniciar_jogo():
+    global pontos, inimigos, balas, inicio_jogo
+    pontos = 0
+    inimigos = []
+    balas = []
+    HEROI.pos = (WIDTH / 2, HEIGHT / 2)
+    inicio_jogo = time.time()
+    sounds.jingles_sax07.play()
+
 def iniciar_intro():
     if estado == "INTRO":
         sounds.intro.play()
@@ -136,7 +145,7 @@ def draw():
             inimigo.draw()
         
         # Pontuação
-        screen.draw.text(f"PONTOS: {pontos:.1f}", (10, 10), fontsize=30, color="white", shadow=(1,1), scolor="black")
+        screen.draw.text(f"PONTOS: {pontos}", (10, 10), fontsize=30, color="white", shadow=(1,1), scolor="black")
         
         # sounds.music.stop() 
 
@@ -192,6 +201,10 @@ def update():
             else:
                 z.image = 'zombie_stand.png'
             z.scale = 0.25
+
+            if HEROI.colliderect(z):
+                reiniciar_jogo()
+                return
 
         # Movimentação Heroi
         dx = 0
@@ -261,7 +274,7 @@ def update():
                 if bala.colliderect(z):
                     if z in inimigos: inimigos.remove(z)
                     if bala in balas: balas.remove(bala)
-                    pontos += z.velocidade
+                    pontos += int(z.velocidade)
                     sounds.explosion.play()
                     break
 
