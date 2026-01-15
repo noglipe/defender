@@ -27,9 +27,18 @@ LOGO = Actor("logo_intro.png")
 LOGO.pos = (WIDTH/2, HEIGHT/2)
 LOGO.opacity = 0 
 
+# ICONS
+ICON_COIN = Actor('icon_coin')
+ICON_GUN = Actor('icon_gun')
+ICON_COIN.pos = (30, 30)
+ICON_GUN.pos = (WIDTH - 130, 30)
+ICON_ENEMY = Actor('icon_enemy')
+ICON_ENEMY.pos = (WIDTH / 2 - 20, 30)
+
 #HEROI
 #HEROI
-HEROI = Actor('soldier1.png', (WIDTH / 2, HEIGHT / 2))
+#HEROI
+HEROI = Actor('soldier1.png', (100, HEIGHT / 2))
 HEROI.angle = 0
 HEROI.scale = 0.25
 direcao = "direita"
@@ -57,7 +66,7 @@ def reiniciar_jogo():
     pontos = 0
     inimigos = []
     balas = []
-    HEROI.pos = (WIDTH / 2, HEIGHT / 2)
+    HEROI.pos = (100, HEIGHT / 2)
     inicio_jogo = time.time()
     estado = "JOGO"
 
@@ -113,15 +122,14 @@ def on_key_down(key):
         if key == keys.SPACE:
             bala = Actor('laserpurple.png')
             bala.pos = HEROI.pos
-            bala.angle = HEROI.angle
-            balas.append(bala)
+            bala.angle = 0 # TIRO SEMPRE PRA DIREITA
             balas.append(bala)
             sounds.laser.play()
 
     elif estado == "GAME_OVER":
         # Se pressionar U e tiver pontos para o próximo nível
         if key == keys.U:
-            global nivel_tiro, custo_upgrades
+            global nivel_tiro, custo_upgrades, pontos
             if nivel_tiro < 3:
                 custo = custo_upgrades[nivel_tiro]
                 if pontos >= custo:
@@ -166,7 +174,16 @@ def draw():
             inimigo.draw()
         
         # Pontuação
-        screen.draw.text(f"PONTOS: {pontos}", (10, 10), fontsize=30, color="white", shadow=(1,1), scolor="black")
+        ICON_COIN.draw()
+        screen.draw.text(f"{pontos}", (60, 18), fontsize=30, color="white", shadow=(1,1), scolor="black")
+
+        # Nivel Arma
+        ICON_GUN.draw()
+        screen.draw.text(f"LVL {nivel_tiro + 1}", (WIDTH - 90, 18), fontsize=30, color="yellow", shadow=(1,1), scolor="black")
+
+        # Inimigos
+        ICON_ENEMY.draw()
+        screen.draw.text(f"{len(inimigos)}", (WIDTH / 2 + 10, 18), fontsize=30, color="red", shadow=(1,1), scolor="black")
         
         
         # sounds.music.stop() 
@@ -189,7 +206,7 @@ def draw():
         screen.draw.text(msg_upgrade, center=(WIDTH/2, 300), fontsize=30, color="yellow")
         
         if pode_comprar:
-            screen.draw.text("[U] COMPRAR MELHORIA E REINICIAR", center=(WIDTH/2, 400), fontsize=30, color="green", blink=True)
+            screen.draw.text("[U] COMPRAR MELHORIA E REINICIAR", center=(WIDTH/2, 400), fontsize=30, color="green")
         else:
              if nivel_tiro < 3:
                 screen.draw.text("Pontos insuficientes para melhoria", center=(WIDTH/2, 400), fontsize=25, color="gray")
@@ -204,32 +221,26 @@ def update():
             inicio_jogo = time.time()
             
         # --- LÓGICA DE INIMIGOS ---
-        # Dificuldade (A cada 20s zumbis chegam mais rapido/frequente)
+        # Dificuldade (A cada 10s zumbis chegam mais rapido/frequente)
         tempo_decorrido = time.time() - inicio_jogo
-        nivel_dificuldade = int(tempo_decorrido // 20)
+        nivel_dificuldade = int(tempo_decorrido // 10)
         
         # Spawn
         tempo_spawn = max(0.5, 1.5 - (nivel_dificuldade * 0.2))
         
         if time.time() - ultimo_spawn > tempo_spawn:
-            borda = random.randint(0, 3) # 0:cima, 1:baixo, 2:esq, 3:dir
+            # borda = random.randint(0, 3) # AGORA APENAS DIREITA
             z = Actor('zombie.png')
             z.scale = 0.25
             
-            if borda == 0: # Cima
-                z.pos = (random.randint(0, WIDTH), -40)
-            elif borda == 1: # Baixo
-                z.pos = (random.randint(0, WIDTH), HEIGHT + 40)
-            elif borda == 2: # Esq
-                z.pos = (-40, random.randint(0, HEIGHT))
-            elif borda == 3: # Dir
-                z.pos = (WIDTH + 40, random.randint(0, HEIGHT))
+            # Spawn sempre na direita (WIDTH + 40), altura aleatoria
+            z.pos = (WIDTH + 40, random.randint(0 + 40, HEIGHT - 40))
                 
             inimigos.append(z)
             ultimo_spawn = time.time()
             
         # Mover Inimigos
-        velocidade_zumbi = 0.5 + (nivel_dificuldade * 0.2)
+        velocidade_zumbi = 0.5 + (nivel_dificuldade * 0.5)
         for z in inimigos:
             z.velocidade = velocidade_zumbi
             z.angle = z.angle_to(HEROI.pos)
@@ -323,7 +334,8 @@ def update():
                 if bala.colliderect(z):
                     if z in inimigos: inimigos.remove(z)
                     if bala in balas: balas.remove(bala)
-                    pontos += int(z.velocidade)
+                    # Pontos base 10 + velocidade * 10 (ex: vel 0.5 -> 5 pts, total 15)
+                    pontos += 10 + int(z.velocidade * 10)
                     sounds.explosion.play()
                     break
 
